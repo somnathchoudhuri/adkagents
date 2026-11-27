@@ -1,0 +1,45 @@
+flowchart TD
+    request([User request])
+
+    subgraph workflow["root_agent — ADK Workflow<br/>agent.py"]
+        start([START])
+        planner["planner — LLM agent<br/>agents\planner.py<br/>Creates a self-contained brief"]
+        researcher["researcher — LLM agent<br/>agents\researcher.py<br/>Develops ideas and background"]
+        analyst["feasibility_analyst — LLM agent<br/>agents\feasibility_analyst.py<br/>Assesses risks and practical steps"]
+        mcp["mcp_client — async Python function node<br/>nodes\mcp_client.py<br/>Direct MCP SDK; no client LLM"]
+        rest["rest_client — async Python function node<br/>nodes\rest_client.py<br/>Direct urllib GET; no client LLM"]
+        join["combine_findings — LoggingJoinNode<br/>agent.py<br/>Waits for all four outputs and logs arrival"]
+        writer["writer — LLM agent<br/>agents\writer.py<br/>Synthesizes findings into a draft"]
+        reviewer["reviewer — LLM agent, unchanged<br/>agents\reviewer.py<br/>Reviews and polishes the answer"]
+
+        start --> planner
+        planner -->|Parallel branch| researcher
+        planner -->|Parallel branch| analyst
+        planner -->|Parallel branch| mcp
+        planner -->|Parallel branch| rest
+        researcher -->|Research findings| join
+        analyst -->|Feasibility assessment| join
+        mcp -->|DeepWiki answer| join
+        rest -->|Sample todo| join
+        join -->|Combined outputs keyed by node name| writer
+        writer -->|Draft and request summary| reviewer
+    end
+
+    request --> start
+    reviewer --> answer([Final answer])
+
+    sdk["Python MCP SDK<br/>streamable HTTP and ClientSession"]
+    deepwiki["DeepWiki MCP server<br/>https://mcp.deepwiki.com/mcp"]
+    urllib["urllib.request.urlopen<br/>asyncio.to_thread"]
+    jsonplaceholder["JSONPlaceholder<br/>https://jsonplaceholder.typicode.com/todos/1"]
+
+    %% Dashed arrows are external interactions, not workflow edges.
+    mcp -.->|Connect, initialize, list tools| sdk
+    sdk -.->|MCP over streamable HTTP| deepwiki
+    mcp -.->|"ask_wiki_question: python/cpython<br/>What is the Python with-as command?"| sdk
+    deepwiki -.->|Tool response| sdk
+    sdk -.->|Text result| mcp
+    rest -.->|Run blocking request in a thread| urllib
+    urllib -.->|Fixed HTTP GET| jsonplaceholder
+    jsonplaceholder -.->|Sample todo JSON| urllib
+    urllib -.->|Parsed, validated sample| rest
