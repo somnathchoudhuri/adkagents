@@ -33,6 +33,9 @@ flowchart LR
     writer --> reviewer
 ```
 
+`flowchart_mermaid_script.txt` also shows the MCP tool discovery and call.
+Its dashed arrows represent the MCP interaction, not workflow edges.
+
 The three specialists run concurrently. `combine_findings` waits for **all
 three**, logs their names, and passes their outputs to the writer. The
 reviewer produces the final answer. The internal workflow name remains

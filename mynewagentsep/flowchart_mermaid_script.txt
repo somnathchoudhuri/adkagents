@@ -1,14 +1,14 @@
 flowchart TD
     request([User request])
 
-    subgraph workflow["root_agent — ADK Workflow"]
+    subgraph workflow["root_agent — ADK Workflow<br/>agent.py"]
         start([START])
-        planner["planner — LLM agent<br/>Creates a self-contained brief"]
-        researcher["researcher — LLM agent<br/>Develops ideas and background"]
-        analyst["feasibility_analyst — LLM agent<br/>Assesses risks and practical steps"]
-        join["combine_findings — LoggingJoinNode<br/>Waits for both outputs and logs arrival"]
-        writer["writer — LLM agent<br/>Synthesizes findings into a draft"]
-        reviewer["reviewer — LLM agent<br/>Reviews and polishes the answer"]
+        planner["planner — LLM agent<br/>agents\planner.py<br/>Creates a self-contained brief"]
+        researcher["researcher — LLM agent<br/>agents\researcher.py<br/>Develops ideas and background"]
+        analyst["feasibility_analyst — LLM agent<br/>agents\feasibility_analyst.py<br/>Assesses risks and practical steps"]
+        join["combine_findings — LoggingJoinNode<br/>agent.py<br/>Waits for both outputs and logs arrival"]
+        writer["writer — LLM agent<br/>agents\writer.py<br/>Synthesizes findings into a draft"]
+        reviewer["reviewer — LLM agent<br/>agents\reviewer.py<br/>Reviews and polishes the answer"]
 
         start --> planner
         planner -->|Brief — parallel branch| researcher

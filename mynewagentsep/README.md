@@ -29,6 +29,8 @@ flowchart LR
     writer --> reviewer
 ```
 
+`flowchart_mermaid_script.txt` also identifies each agent's source file.
+
 The specialists run concurrently. `combine_findings` waits for **both**,
 logs their names, and passes their outputs to the writer. The reviewer
 produces the final answer. The internal workflow name remains `root_agent`,
