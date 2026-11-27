@@ -35,6 +35,7 @@ flowchart LR
 
 `flowchart_mermaid_script.txt` also shows the MCP tool discovery and call.
 Its dashed arrows represent the MCP interaction, not workflow edges.
+The rendered diagram is available in [Flowchart.png](Flowchart.png).
 
 The three specialists run concurrently. `combine_findings` waits for **all
 three**, logs their names, and passes their outputs to the writer. The

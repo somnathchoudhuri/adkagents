@@ -30,6 +30,7 @@ flowchart LR
 ```
 
 `flowchart_mermaid_script.txt` also identifies each agent's source file.
+The rendered diagram is available in [Flowchart.png](Flowchart.png).
 
 The specialists run concurrently. `combine_findings` waits for **both**,
 logs their names, and passes their outputs to the writer. The reviewer
