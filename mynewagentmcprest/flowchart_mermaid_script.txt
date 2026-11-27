@@ -1,0 +1,45 @@
+flowchart TD
+    request([User request])
+
+    subgraph workflow["root_agent — ADK Workflow"]
+        start([START])
+        planner["planner — LLM agent<br/>Creates a self-contained brief"]
+        researcher["researcher — LLM agent<br/>Develops ideas and background"]
+        analyst["feasibility_analyst — LLM agent<br/>Assesses risks and practical steps"]
+        mcp["mcp_client_agent — LLM agent<br/>Uses the DeepWiki tool and summarizes its answer"]
+        rest["rest_client_agent — LLM agent<br/>Fetches a sample JSONPlaceholder todo"]
+        join["combine_findings — LoggingJoinNode<br/>Waits for all four outputs and logs arrival"]
+        writer["writer — LLM agent<br/>Synthesizes findings into a draft"]
+        reviewer["reviewer — LLM agent<br/>Reviews and polishes the answer"]
+
+        start --> planner
+        planner -->|Brief — parallel branch| researcher
+        planner -->|Brief — parallel branch| analyst
+        planner -->|Brief — parallel branch| mcp
+        planner -->|Brief — parallel branch| rest
+        researcher -->|Research findings| join
+        analyst -->|Feasibility assessment| join
+        mcp -->|DeepWiki answer| join
+        rest -->|Sample todo| join
+        join -->|Combined outputs keyed by agent name| writer
+        writer -->|Draft and request summary| reviewer
+    end
+
+    request --> start
+    reviewer --> answer([Final answer])
+
+    toolset["McpToolset — ADK MCP client<br/>Exposes only ask_wiki_question"]
+    deepwiki["DeepWiki MCP server<br/>https://mcp.deepwiki.com/mcp"]
+
+    %% Dashed arrows show MCP interactions, not workflow edges.
+    mcp -.->|1. ADK loads the toolset| toolset
+    toolset -.->|2. Discover tools| deepwiki
+    deepwiki -.->|3. Tool list| toolset
+    toolset -.->|4. Expose ask_wiki_question| mcp
+    mcp -.->|5. Request the tool call| toolset
+    toolset -.->|"6. ask_wiki_question<br/>repoName: python/cpython<br/>question: What is the Python with-as command?"| deepwiki
+    deepwiki -.->|7. Tool response| toolset
+    toolset -.->|8. Return tool result| mcp
+    restapi["JSONPlaceholder REST API<br/>https://jsonplaceholder.typicode.com/todos/1"]
+    rest -.->|GET fixed sample todo| restapi
+    restapi -.->|JSON response| rest
