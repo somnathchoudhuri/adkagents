@@ -25,6 +25,7 @@ class LoggingJoinNode(JoinNode):
     async def _run_impl(
         self, *, ctx: Context, node_input: Any
     ) -> AsyncGenerator[Any, None]:
+        # Join-node implementation: log arrivals and emit their combined outputs.
         sources = (
             ', '.join(node_input)
             if isinstance(node_input, dict)

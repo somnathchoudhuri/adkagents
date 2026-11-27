@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 class LoggingJoinNode(JoinNode):
     """Joins predecessor outputs and logs which branches arrived."""
 
+    # Join node implementation: logs arrivals and forwards the combined input.
     async def _run_impl(
         self, *, ctx: Context, node_input: Any
     ) -> AsyncGenerator[Any, None]:

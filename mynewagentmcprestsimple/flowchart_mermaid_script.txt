@@ -34,11 +34,15 @@ flowchart TD
     jsonplaceholder["JSONPlaceholder<br/>https://jsonplaceholder.typicode.com/todos/1"]
 
     %% Dashed arrows are external interactions, not workflow edges.
-    mcp -.->|Connect, initialize, list tools| sdk
-    sdk -.->|MCP over streamable HTTP| deepwiki
-    mcp -.->|"ask_wiki_question: python/cpython<br/>What is the Python with-as command?"| sdk
-    deepwiki -.->|Tool response| sdk
-    sdk -.->|Text result| mcp
+    mcp -.->|1. Connect and initialize| sdk
+    mcp -.->|2. List tools| sdk
+    sdk -.->|3. List tools via MCP| deepwiki
+    deepwiki -.->|4. Tool list pages| sdk
+    sdk -.->|5. Return tool list| mcp
+    mcp -.->|6. Call ask_wiki_question| sdk
+    sdk -.->|"7. repoName: python/cpython<br/>question: What is the Python with-as command?"| deepwiki
+    deepwiki -.->|8. Tool response| sdk
+    sdk -.->|9. Return tool result| mcp
     rest -.->|Run blocking request in a thread| urllib
     urllib -.->|Fixed HTTP GET| jsonplaceholder
     jsonplaceholder -.->|Sample todo JSON| urllib

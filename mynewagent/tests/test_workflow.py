@@ -33,6 +33,7 @@ class FakeModel(BaseLlm):
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
+        # Fake-model method: record inputs and yield deterministic output.
         incoming = '\n'.join(
             part.text
             for content in llm_request.contents

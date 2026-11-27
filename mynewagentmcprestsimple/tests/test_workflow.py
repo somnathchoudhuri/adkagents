@@ -54,13 +54,16 @@ class Probe:
     branches_started: asyncio.Event = field(default_factory=asyncio.Event)
     loop: asyncio.AbstractEventLoop | None = None
 
+    # Probe callback: records REST branch startup and checks the barrier.
     def mark_rest_started(self) -> None:
         self.started_branches.add('rest_client')
         self._release_branches_if_ready()
 
+    # Probe callback: records completion of the REST branch.
     def mark_rest_completed(self) -> None:
         self.completed.append('rest_client')
 
+    # Probe helper: releases the barrier once all parallel branches start.
     def _release_branches_if_ready(self) -> None:
         if self.started_branches == {
             'researcher', 'feasibility_analyst', 'mcp_client', 'rest_client'
@@ -68,6 +71,7 @@ class Probe:
             self.branches_started.set()
 
 
+# Test helper: records a branch and waits for all parallel branches.
 async def start_branch(probe: Probe, name: str) -> None:
     probe.started_branches.add(name)
     probe._release_branches_if_ready()
@@ -80,6 +84,7 @@ class FakeModel(BaseLlm):
     stage: str
     probe: Probe
 
+    # Fake model method: records inputs and checks branch ordering.
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
@@ -109,6 +114,7 @@ class FakeModel(BaseLlm):
 class FakeMcpServer:
     """Test-only MCP transport and session; no network calls are made."""
 
+    # Initialize the fake server's responses and lifecycle observations.
     def __init__(self, probe: Probe | None = None):
         self.probe = probe
         self.read_stream = object()
@@ -126,6 +132,7 @@ class FakeMcpServer:
         )
         self.call_error: Exception | None = None
 
+    # Fake transport: records connection lifecycle and yields test streams.
     @asynccontextmanager
     async def transport(self, url: str):
         self.urls.append(url)
@@ -137,6 +144,7 @@ class FakeMcpServer:
         finally:
             self.lifecycle.append('transport_exit')
 
+    # Fake session factory: verifies transport streams and records the timeout.
     def session(self, read_stream, write_stream, *, read_timeout_seconds):
         if read_stream is not self.read_stream or write_stream is not self.write_stream:
             raise AssertionError('The session did not receive the transport streams')
@@ -147,13 +155,16 @@ class FakeMcpServer:
 class FakeMcpSession:
     """Test-only session implementing the MCP operations used by the node."""
 
+    # Initialize a fake session linked to the server's test state.
     def __init__(self, server: FakeMcpServer):
         self.server = server
 
+    # Context manager entry: records that the MCP session opened.
     async def __aenter__(self):
         self.server.lifecycle.append('session_enter')
         return self
 
+    # Context manager exit: records closure and successful branch completion.
     async def __aexit__(self, exc_type, exc, tb):
         self.server.lifecycle.append('session_exit')
         if (
@@ -164,9 +175,11 @@ class FakeMcpSession:
         ):
             self.server.probe.completed.append('mcp_client')
 
+    # Fake MCP operation: records session initialization.
     async def initialize(self):
         self.server.lifecycle.append('initialize')
 
+    # Fake MCP operation: returns the configured page of tools.
     async def list_tools(self, *, params=None):
         cursor = params.cursor if params is not None else None
         self.server.cursors.append(cursor)
@@ -179,6 +192,7 @@ class FakeMcpSession:
             nextCursor=next_cursor,
         )
 
+    # Fake MCP operation: records the call and returns or raises its configured result.
     async def call_tool(self, name, arguments=None):
         self.server.calls.append((name, arguments))
         if self.server.call_error is not None:
@@ -189,22 +203,27 @@ class FakeMcpSession:
 class FakeHttpResponse:
     """Small context-managed response used by the mocked REST request."""
 
+    # Initialize the fake HTTP response body and optional execution probe.
     def __init__(self, body: bytes, probe: Probe | None = None):
         self.body = body
         self.probe = probe
 
+    # Context manager entry: supplies the fake response.
     def __enter__(self):
         return self
 
+    # Context manager exit: leaves any exception unsuppressed.
     def __exit__(self, exc_type, exc, tb):
         return False
 
+    # Fake response reader: returns the requested bytes and marks REST completion.
     def read(self, size: int = -1) -> bytes:
         if self.probe is not None and self.probe.loop is not None:
             self.probe.loop.call_soon_threadsafe(self.probe.mark_rest_completed)
         return self.body if size < 0 else self.body[:size]
 
 
+# Test fixture helper: encodes the valid offline REST result.
 def valid_rest_body() -> bytes:
     return json.dumps(REST_RESULT).encode()
 
@@ -212,6 +231,7 @@ def valid_rest_body() -> bytes:
 class WorkflowTests(unittest.IsolatedAsyncioTestCase):
     """Integration-style checks for graph structure, REST, and MCP execution."""
 
+    # Test: graph edges, non-LLM nodes, and serialized shape match the workflow.
     def test_graph_shape_and_non_llm_nodes(self):
         graph = root_agent.graph
         self.assertIsNotNone(graph)
@@ -241,6 +261,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(serialized['type'], 'workflow')
         self.assertEqual(len(serialized['graph']['edges']), 11)
 
+    # Test: workflow agents match their separate module definitions.
     def test_agents_are_in_separate_modules(self):
         nodes = {node.name: node for node in root_agent.graph.nodes}
         for name in (
@@ -254,20 +275,24 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(agent, Agent)
                 self.assertEqual(nodes[name].instruction, agent.instruction)
 
+    # Test: ADK discovers the project root workflow.
     def test_adk_loads_project(self):
         agents_dir = Path(__file__).resolve().parents[2]
         loaded = AgentLoader(str(agents_dir)).load_agent('mynewagentmcprestsimple')
         self.assertIs(loaded, root_agent)
 
+    # Test: DeepWiki uses the fixed endpoint, tool, repository, and question.
     def test_fixed_deepwiki_request(self):
         self.assertEqual(DEEPWIKI_URL, 'https://mcp.deepwiki.com/mcp')
         self.assertEqual(TOOL_NAME, 'ask_wiki_question')
         self.assertEqual(REPOSITORY, 'python/cpython')
         self.assertEqual(QUESTION, 'What is the Python with-as command?')
 
+    # Test: the REST client uses the fixed endpoint.
     def test_fixed_rest_request(self):
         self.assertEqual(REST_URL, 'https://jsonplaceholder.typicode.com/todos/1')
 
+    # Test: the REST node returns a validated fixed todo.
     async def test_rest_client_validates_and_returns_fixed_todo(self):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = valid_rest_body()
@@ -277,6 +302,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(result), {'userId', 'id', 'title', 'completed'})
         urlopen.assert_called_once_with(REST_URL, timeout=20)
 
+    # Test: malformed REST bodies and invalid fields are rejected.
     async def test_rest_client_rejects_malformed_responses(self):
         malformed_bodies = (
             b'not-json',
@@ -300,6 +326,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises((ValueError, json.JSONDecodeError)):
                         await rest_client()
 
+    # Test: oversized REST responses are rejected after a bounded read.
     async def test_rest_client_rejects_oversize_response(self):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = b'x' * 65537
@@ -308,6 +335,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 await rest_client()
         response.__enter__.return_value.read.assert_called_once_with(65537)
 
+    # Test: REST network errors reach the caller.
     async def test_rest_client_propagates_network_errors(self):
         with patch.object(
             rest_module, 'urlopen', side_effect=URLError('network unavailable')
@@ -316,6 +344,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 await rest_client()
         urlopen.assert_called_once_with(REST_URL, timeout=20)
 
+    # Test: parallel branches join before writing and receive fresh turn inputs.
     async def test_parallel_join_rest_data_and_fresh_inputs_each_turn(self):
         workflow = root_agent.model_copy(deep=True)
         runner = InMemoryRunner(node=workflow, app_name='mynewagentmcprestsimple')
@@ -328,6 +357,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 probe = Probe(loop=asyncio.get_running_loop())
                 server = FakeMcpServer(probe)
 
+                # HTTP stub: verifies the request and tracks the REST branch.
                 def mock_urlopen(url: str, *, timeout: int):
                     self.assertEqual(url, REST_URL)
                     self.assertEqual(timeout, 20)
@@ -414,6 +444,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     )
                 )
 
+    # Test helper: runs the MCP node against the fake server.
     async def run_client(self, server: FakeMcpServer) -> str:
         with (
             patch.object(mcp_module, 'streamable_http_client', server.transport),
@@ -421,6 +452,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         ):
             return await mcp_client()
 
+    # Test: paginated discovery finds and calls the fixed DeepWiki tool.
     async def test_client_discovers_paginated_tools_and_calls_fixed_question(self):
         server = FakeMcpServer()
         server.pages = {
@@ -437,6 +469,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: the MCP node retains every nonempty text response part.
     async def test_client_preserves_all_nonempty_text_parts(self):
         server = FakeMcpServer()
         server.response = mcp_types.CallToolResult(
@@ -450,6 +483,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.run_client(server), 'Answer\n\nhttps://example.com/source'
         )
 
+    # Test: a missing MCP tool fails without making a call.
     async def test_missing_tool_is_reported(self):
         server = FakeMcpServer()
         server.pages = {None: (['another_tool'], None)}
@@ -458,6 +492,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(server.calls, [])
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: repeated pagination cursors fail rather than loop forever.
     async def test_repeated_discovery_cursor_is_reported(self):
         server = FakeMcpServer()
         server.pages = {None: ([], 'same'), 'same': ([], 'same')}
@@ -466,6 +501,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(server.calls, [])
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: MCP tool errors are surfaced and the session closes.
     async def test_mcp_error_is_reported(self):
         server = FakeMcpServer()
         server.response = mcp_types.CallToolResult(
@@ -477,6 +513,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(server.calls), 1)
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: an MCP response without text is rejected.
     async def test_empty_mcp_answer_is_reported(self):
         server = FakeMcpServer()
         server.response = mcp_types.CallToolResult(
@@ -486,6 +523,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.run_client(server)
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: MCP connection errors propagate and the session closes.
     async def test_connection_error_is_not_hidden(self):
         server = FakeMcpServer()
         server.call_error = ConnectionError('MCP connection lost')
@@ -493,6 +531,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             await self.run_client(server)
         self.assertEqual(server.lifecycle[-2:], ['session_exit', 'transport_exit'])
 
+    # Test: MCP failure prevents the writer and reviewer from running.
     async def test_tool_error_stops_workflow_before_writer(self):
         workflow = root_agent.model_copy(deep=True)
         runner = InMemoryRunner(node=workflow, app_name='mynewagentmcprestsimple')
@@ -507,6 +546,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             isError=True,
         )
 
+        # HTTP stub: completes the REST branch while the MCP branch fails.
         def mock_urlopen(url: str, *, timeout: int):
             probe.loop.call_soon_threadsafe(probe.mark_rest_started)
             return FakeHttpResponse(valid_rest_body(), probe)
@@ -532,6 +572,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('writer', probe.model_calls)
         self.assertNotIn('reviewer', probe.model_calls)
 
+    # Test: REST failure prevents the writer and reviewer from running.
     async def test_rest_error_stops_workflow_before_writer(self):
         workflow = root_agent.model_copy(deep=True)
         runner = InMemoryRunner(node=workflow, app_name='mynewagentmcprestsimple')
@@ -542,6 +583,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         probe = Probe(loop=asyncio.get_running_loop())
         server = FakeMcpServer(probe)
 
+        # HTTP stub: marks REST startup and simulates a network failure.
         def failed_urlopen(url: str, *, timeout: int):
             probe.loop.call_soon_threadsafe(probe.mark_rest_started)
             raise URLError('REST network unavailable')

@@ -23,6 +23,7 @@ _COMPLETED_KEY = 'temp:rest_lookup_completed'
 logger = logging.getLogger(__name__)
 
 
+# Validation helper: checks the expected sample todo fields and types.
 def _valid_todo(data: Any) -> bool:
     return (
         isinstance(data, dict)
@@ -35,6 +36,7 @@ def _valid_todo(data: Any) -> bool:
     )
 
 
+# Blocking HTTP helper: fetches, validates, and selects the sample todo fields.
 def _read_sample_todo() -> dict[str, Any]:
     with urlopen(REST_URL, timeout=20) as response:
         body = response.read(65537)
@@ -57,11 +59,13 @@ async def get_sample_todo() -> dict[str, Any]:
     return await asyncio.to_thread(_read_sample_todo)
 
 
+# Agent callback: resets lookup status for each run.
 def _start_lookup(callback_context: CallbackContext) -> None:
     callback_context.state[_STARTED_KEY] = False
     callback_context.state[_COMPLETED_KEY] = False
 
 
+# Model callback: requires one lookup before permitting a final answer.
 def _require_lookup(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> None:
@@ -83,6 +87,7 @@ def _require_lookup(
         )
 
 
+# Tool callback: prevents repeated calls and removes model-supplied arguments.
 def _start_tool(
     tool: BaseTool, args: dict[str, Any], tool_context: ToolContext
 ) -> None:
@@ -94,6 +99,7 @@ def _start_tool(
     args.clear()
 
 
+# Tool callback: validates and records the completed REST lookup.
 def _record_result(
     tool: BaseTool,
     args: dict[str, Any],
@@ -108,11 +114,13 @@ def _record_result(
     logger.info('JSONPlaceholder REST tool completed')
 
 
+# Agent callback: rejects runs without a successful lookup.
 def _verify_lookup(callback_context: CallbackContext) -> None:
     if not callback_context.state.get(_COMPLETED_KEY, False):
         raise RuntimeError('The JSONPlaceholder REST tool did not complete successfully')
 
 
+# LLM agent: fetches and summarizes the fixed JSONPlaceholder todo.
 rest_client_agent = Agent(
     model=MODEL,
     name='rest_client_agent',

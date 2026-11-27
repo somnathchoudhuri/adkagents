@@ -44,6 +44,7 @@ class Probe:
     branches_started: asyncio.Event = field(default_factory=asyncio.Event)
 
 
+# Test helper: synchronizes the three parallel workflow branches.
 async def start_branch(probe: Probe, name: str) -> None:
     probe.started_branches.add(name)
     if probe.started_branches == {'researcher', 'feasibility_analyst', 'mcp_client'}:
@@ -57,6 +58,7 @@ class FakeModel(BaseLlm):
     stage: str
     probe: Probe
 
+    # Fake model implementation: records inputs and checks branch completion before writing.
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
@@ -86,6 +88,7 @@ class FakeModel(BaseLlm):
 class FakeMcpServer:
     """Test-only MCP transport and session; no network calls are made."""
 
+    # Initializer: prepares configurable responses and call tracking for the fake server.
     def __init__(self, probe: Probe | None = None):
         self.probe = probe
         self.read_stream = object()
@@ -103,6 +106,7 @@ class FakeMcpServer:
         )
         self.call_error: Exception | None = None
 
+    # Fake transport context manager: records its lifecycle and synchronizes the branch.
     @asynccontextmanager
     async def transport(self, url: str):
         self.urls.append(url)
@@ -114,6 +118,7 @@ class FakeMcpServer:
         finally:
             self.lifecycle.append('transport_exit')
 
+    # Fake session factory: validates transport streams and records the timeout.
     def session(self, read_stream, write_stream, *, read_timeout_seconds):
         if read_stream is not self.read_stream or write_stream is not self.write_stream:
             raise AssertionError('The session did not receive the transport streams')
@@ -124,13 +129,16 @@ class FakeMcpServer:
 class FakeMcpSession:
     """Test-only session implementing the MCP operations used by the node."""
 
+    # Initializer: associates the fake session with its server.
     def __init__(self, server: FakeMcpServer):
         self.server = server
 
+    # Async context entry: records when the fake session opens.
     async def __aenter__(self):
         self.server.lifecycle.append('session_enter')
         return self
 
+    # Async context exit: records closure and successful MCP branch completion.
     async def __aexit__(self, exc_type, exc, tb):
         self.server.lifecycle.append('session_exit')
         if (
@@ -141,9 +149,11 @@ class FakeMcpSession:
         ):
             self.server.probe.completed.append('mcp_client')
 
+    # Fake MCP operation: records session initialization.
     async def initialize(self):
         self.server.lifecycle.append('initialize')
 
+    # Fake MCP operation: returns the configured page of tool names.
     async def list_tools(self, *, params=None):
         cursor = params.cursor if params is not None else None
         self.server.cursors.append(cursor)
@@ -156,6 +166,7 @@ class FakeMcpSession:
             nextCursor=next_cursor,
         )
 
+    # Fake MCP operation: records the call and returns or raises its configured result.
     async def call_tool(self, name, arguments=None):
         self.server.calls.append((name, arguments))
         if self.server.call_error is not None:
@@ -297,6 +308,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     )
                 )
 
+    # Test helper: runs the MCP node with the fake server and transport.
     async def run_client(self, server: FakeMcpServer) -> str:
         with (
             patch.object(client_module, 'streamable_http_client', server.transport),

@@ -44,6 +44,7 @@ class Probe:
     skip_mcp_tool: bool = False
 
 
+# Test helper: wraps an offline DeepWiki response in an ADK function tool.
 def fake_deepwiki_tool(probe: Probe) -> FunctionTool:
     async def ask_wiki_question(repoName: str, question: str) -> dict[str, Any]:
         """Return a fake DeepWiki answer without accessing the network."""
@@ -65,6 +66,7 @@ class FakeModel(BaseLlm):
     stage: str
     probe: Probe
 
+    # Fake model implementation: records inputs and simulates tool and branch execution.
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
@@ -276,6 +278,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     'The reviewer must emit the user-facing final answer',
                 )
 
+    # Test helper: runs the MCP agent in an isolated offline workflow.
     async def _run_mcp_agent(self, probe: Probe) -> list:
         agent = mcp_client_agent.model_copy(deep=True)
         agent.model = FakeModel(model='offline-test', stage=agent.name, probe=probe)

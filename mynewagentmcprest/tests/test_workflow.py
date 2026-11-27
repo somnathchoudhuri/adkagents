@@ -66,6 +66,7 @@ class Probe:
     rest_result: Any = field(default_factory=lambda: dict(REST_RESULT))
 
 
+# Test helper: builds an offline DeepWiki tool backed by the probe.
 def fake_deepwiki_tool(probe: Probe) -> FunctionTool:
     async def ask_wiki_question(repoName: str, question: str) -> dict[str, Any]:
         """Return a fake DeepWiki answer without accessing the network."""
@@ -81,6 +82,7 @@ def fake_deepwiki_tool(probe: Probe) -> FunctionTool:
     return FunctionTool(func=ask_wiki_question)
 
 
+# Test helper: builds an offline REST tool backed by the probe.
 def fake_rest_tool(probe: Probe) -> FunctionTool:
     async def get_sample_todo() -> dict[str, Any]:
         """Return a fake todo without accessing the network."""
@@ -98,6 +100,7 @@ class FakeModel(BaseLlm):
     stage: str
     probe: Probe
 
+    # Fake model method: simulates each agent and its required tool calls.
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
     ) -> AsyncGenerator[LlmResponse, None]:
@@ -267,6 +270,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(REPOSITORY, 'python/cpython')
         self.assertEqual(QUESTION, 'What is the Python with-as command?')
 
+    # Test: the REST agent uses the configured fixed endpoint and tool.
     def test_fixed_rest_request(self):
         self.assertEqual(REST_URL, 'https://jsonplaceholder.typicode.com/todos/1')
         self.assertEqual(REST_TOOL_NAME, 'get_sample_todo')
@@ -364,6 +368,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                     'The reviewer must emit the user-facing final answer',
                 )
 
+    # Test helper: runs the MCP agent in an isolated offline workflow.
     async def _run_mcp_agent(self, probe: Probe) -> list:
         agent = mcp_client_agent.model_copy(deep=True)
         agent.model = FakeModel(model='offline-test', stage=agent.name, probe=probe)
@@ -413,6 +418,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             probe.mcp_calls, [{'repoName': REPOSITORY, 'question': QUESTION}]
         )
 
+    # Test helper: runs the REST agent in an isolated offline workflow.
     async def _run_rest_agent(self, probe: Probe) -> list:
         agent = rest_client_agent.model_copy(deep=True)
         agent.model = FakeModel(model='offline-test', stage=agent.name, probe=probe)
@@ -434,6 +440,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
+    # Test: skipping the REST tool fails the agent run.
     async def test_model_cannot_silently_skip_rest_tool(self):
         probe = Probe(wait_for_branches=False, skip_rest_tool=True)
         with self.assertLogs('google_adk', 'ERROR'):
@@ -441,6 +448,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 await self._run_rest_agent(probe)
         self.assertEqual(probe.rest_calls, 0)
 
+    # Test: an invalid REST tool result fails the workflow.
     async def test_rest_tool_invalid_result_fails_workflow(self):
         probe = Probe(wait_for_branches=False, rest_result={'error': 'offline failure'})
         with self.assertLogs('google_adk', 'ERROR'):
@@ -448,6 +456,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 await self._run_rest_agent(probe)
         self.assertEqual(probe.rest_calls, 1)
 
+    # Test: REST tool exceptions propagate through the workflow.
     async def test_rest_tool_exception_fails_workflow(self):
         probe = Probe(wait_for_branches=False, rest_error=True)
         with self.assertLogs('google_adk', 'ERROR'):
@@ -459,6 +468,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
 class RestOperationTests(unittest.IsolatedAsyncioTestCase):
     """Exercise the real REST tool with a mocked HTTP response."""
 
+    # Test: the REST tool selects the fixed todo's expected fields.
     async def test_fetches_fixed_todo(self):
         response = MagicMock()
         response.__enter__.return_value.read.return_value = json.dumps(
@@ -474,6 +484,7 @@ class RestOperationTests(unittest.IsolatedAsyncioTestCase):
         response.__enter__.return_value.read.assert_called_once_with(65537)
         response.__exit__.assert_called_once()
 
+    # Test: malformed or oversized REST responses are rejected.
     async def test_malformed_responses_fail(self):
         invalid_bodies = (
             b'not json',
@@ -496,6 +507,7 @@ class RestOperationTests(unittest.IsolatedAsyncioTestCase):
                         await get_sample_todo()
                 response.__exit__.assert_called_once()
 
+    # Test: the REST tool propagates network failures.
     async def test_network_failure_is_not_swallowed(self):
         with patch(
             'mynewagentmcprest.agents.rest_client_agent.urlopen',

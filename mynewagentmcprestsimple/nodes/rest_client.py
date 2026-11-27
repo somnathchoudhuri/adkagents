@@ -11,6 +11,7 @@ REST_URL = 'https://jsonplaceholder.typicode.com/todos/1'
 logger = logging.getLogger(__name__)
 
 
+# Blocking HTTP helper: fetches and validates the sample todo for the node.
 def _read_sample_todo() -> dict[str, Any]:
     with urlopen(REST_URL, timeout=20) as response:
         body = response.read(65537)
@@ -35,6 +36,7 @@ def _read_sample_todo() -> dict[str, Any]:
     }
 
 
+# Non-LLM workflow node: runs the blocking REST lookup in a worker thread.
 async def rest_client() -> dict[str, Any]:
     """Fetch the fixed sample todo from JSONPlaceholder via HTTP GET."""
     logger.info('Fetching JSONPlaceholder sample todo')
