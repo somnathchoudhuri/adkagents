@@ -1,0 +1,15 @@
+.venv/
+venv/
+.idea/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.adk/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.log
+sample_runtime_trace.txt
