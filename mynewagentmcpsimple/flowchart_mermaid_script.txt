@@ -1,0 +1,39 @@
+flowchart TD
+    request([User request])
+
+    subgraph workflow["root_agent — ADK Workflow<br/>agent.py"]
+        start([START])
+        planner["planner — LLM agent<br/>agents\planner.py<br/>Creates a self-contained brief"]
+        researcher["researcher — LLM agent<br/>agents\researcher.py<br/>Develops ideas and background"]
+        analyst["feasibility_analyst — LLM agent<br/>agents\feasibility_analyst.py<br/>Assesses risks and practical steps"]
+        mcp["mcp_client — Python function node<br/>nodes\mcp_client.py<br/>Calls DeepWiki directly, without an LLM"]
+        join["combine_findings — LoggingJoinNode<br/>agent.py<br/>Waits for all three outputs and logs arrival"]
+        writer["writer — LLM agent<br/>agents\writer.py<br/>Synthesizes findings into a draft"]
+        reviewer["reviewer — LLM agent<br/>agents\reviewer.py<br/>Reviews and polishes the answer"]
+
+        start --> planner
+        planner -->|Brief — parallel branch| researcher
+        planner -->|Brief — parallel branch| analyst
+        planner -->|Parallel branch| mcp
+        researcher -->|Research findings| join
+        analyst -->|Feasibility assessment| join
+        mcp -->|DeepWiki answer| join
+        join -->|Combined outputs keyed by node name| writer
+        writer -->|Draft and request summary| reviewer
+    end
+
+    request --> start
+    reviewer --> answer([Final answer])
+
+    client["Python MCP SDK<br/>streamable HTTP and ClientSession"]
+    deepwiki["DeepWiki MCP server<br/>https://mcp.deepwiki.com/mcp"]
+
+    %% Dashed arrows show MCP interactions, not workflow edges.
+    mcp -.->|1. Connect and initialize| client
+    client -.->|2. List tools| deepwiki
+    deepwiki -.->|3. Tool list| client
+    client -.->|4. Return tool list| mcp
+    mcp -.->|5. Call ask_wiki_question| client
+    client -.->|"6. repoName: python/cpython<br/>question: What is the Python with-as command?"| deepwiki
+    deepwiki -.->|7. Tool response| client
+    client -.->|8. Return result| mcp
